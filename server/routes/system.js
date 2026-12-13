@@ -56,9 +56,13 @@ export function createSystemRoutes({ store, auth, groq, search, images, video })
 
   router.get('/diagnostics', auth.requireUser, async (req, res) => {
     const groqCheck = await checkGroq();
+    const [imageCheck, videoCheck, searchCheck] = await Promise.all([
+      images.verify(),
+      video.verify(),
+      search.verify(),
+    ]);
     const storeHealthy = await store.health();
     const clientBuilt = fs.existsSync(path.join(config.clientDir, 'index.html'));
-    const searchConfigured = providerStatus().search;
 
     const items = [
       {
@@ -101,12 +105,10 @@ export function createSystemRoutes({ store, auth, groq, search, images, video })
       },
       {
         feature: 'Image generation',
-        status: 'ok',
-        detail: images.keyed
-          ? `Using the configured keyed provider (${images.name}, ${config.images.model}).`
-          : 'Using the keyless Pollinations (Flux) image service — no API key required.',
-        cause: '',
-        action: images.keyed ? '' : 'Optional: add IMAGE_PROVIDER_API_KEY for a dedicated image provider.',
+        status: imageCheck.status,
+        detail: imageCheck.detail,
+        cause: imageCheck.cause || '',
+        action: imageCheck.action || '',
         autoRepairable: false,
       },
       {
@@ -131,22 +133,18 @@ export function createSystemRoutes({ store, auth, groq, search, images, video })
       },
       {
         feature: 'Video generation',
-        status: video.ready ? 'ok' : 'missing_key',
-        detail: video.ready
-          ? `fal.ai queue API ready with ${video.model}.`
-          : 'Video generation is unavailable until a video provider key is added.',
-        cause: video.ready ? '' : 'VIDEO_PROVIDER_API_KEY is not configured.',
-        action: video.ready ? '' : 'Add VIDEO_PROVIDER_API_KEY (fal.ai) to enable real video generation.',
+        status: videoCheck.status,
+        detail: videoCheck.detail,
+        cause: videoCheck.cause || '',
+        action: videoCheck.action || '',
         autoRepairable: false,
       },
       {
         feature: 'Live research',
-        status: 'ok',
-        detail: `Search provider: ${searchConfigured}.`,
-        cause: '',
-        action: searchConfigured.startsWith('duckduckgo')
-          ? 'Optional: add TAVILY_API_KEY or BRAVE_SEARCH_API_KEY for more reliable, higher-volume search.'
-          : '',
+        status: searchCheck.status,
+        detail: searchCheck.detail,
+        cause: searchCheck.cause || '',
+        action: searchCheck.action || '',
         autoRepairable: false,
       },
       {
