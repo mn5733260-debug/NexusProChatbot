@@ -6,7 +6,8 @@ import { ProviderError } from '../lib/http.js';
  * itself as unavailable instead of returning placeholder media.
  */
 export function createVideoProvider(config) {
-  const ready = Boolean(config.video.apiKey);
+  const mock = Boolean(config.devMock);
+  const ready = Boolean(config.video.apiKey) || mock;
 
   function ensureReady() {
     if (!ready) {
@@ -28,6 +29,9 @@ export function createVideoProvider(config) {
 
   async function submit({ prompt, durationSeconds, imageUrl = null, aspect = '16:9' }) {
     ensureReady();
+    if (mock) {
+      return { requestId: 'mock-job', statusUrl: 'mock://status', responseUrl: 'mock://result' };
+    }
     const body = {
       prompt,
       ...(durationSeconds ? { duration: durationSeconds } : {}),
@@ -71,6 +75,7 @@ export function createVideoProvider(config) {
 
   async function poll({ statusUrl, responseUrl }) {
     ensureReady();
+    if (mock) return { status: 'COMPLETED', videoUrl: 'https://example.com/nexuspro-mock-video.mp4' };
     if (!statusUrl || !responseUrl) {
       throw new ProviderError('video', 'Video job is missing its provider status URLs.');
     }
@@ -93,5 +98,5 @@ export function createVideoProvider(config) {
     return { status, videoUrl };
   }
 
-  return { ready, submit, poll, name: 'fal.ai', model: config.video.model };
+  return { ready, submit, poll, name: mock ? 'mock' : 'fal.ai', model: config.video.model };
 }

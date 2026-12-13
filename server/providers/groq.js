@@ -32,7 +32,11 @@ function providerFailure(provider, res, text) {
 
 export function createGroqProvider(config) {
   const { apiKey, baseUrl } = config.groq;
-  const ready = Boolean(apiKey);
+  const mock = Boolean(config.devMock);
+  const ready = Boolean(apiKey) || mock;
+
+  const MOCK_REPLY =
+    'This is a deterministic mock answer from the NexusPro test provider. It confirms the chat pipeline, streaming, persistence and memory wiring all work end to end.';
 
   function ensureReady() {
     if (!ready) {
@@ -87,6 +91,13 @@ export function createGroqProvider(config) {
   }
 
   async function* streamChat({ messages, model, temperature = 0.6, maxTokens = 2048, signal }) {
+    if (mock) {
+      for (const word of MOCK_REPLY.split(' ')) {
+        if (signal?.aborted) return;
+        yield `${word} `;
+      }
+      return;
+    }
     const res = await send('/chat/completions', {
       body: { model, messages, temperature, max_tokens: maxTokens, stream: true },
       raw: true,
@@ -126,6 +137,9 @@ export function createGroqProvider(config) {
   }
 
   async function chat({ messages, model, temperature = 0.4, maxTokens = 1200, signal, jsonMode = false }) {
+    if (mock) {
+      return jsonMode ? JSON.stringify({ memories: [] }) : MOCK_REPLY;
+    }
     const payload = await send('/chat/completions', {
       body: {
         model,
@@ -140,6 +154,7 @@ export function createGroqProvider(config) {
   }
 
   async function transcribe({ base64, mime = 'audio/webm', filename = 'speech.webm', language }) {
+    if (mock) return { text: 'What is the latest development in AI today?', model: 'mock-whisper' };
     const form = new FormData();
     form.append('model', config.groq.sttModel);
     form.append('response_format', 'json');
@@ -150,6 +165,9 @@ export function createGroqProvider(config) {
   }
 
   async function speak({ text, voice, format = 'mp3' }) {
+    if (mock) {
+      return { buffer: Buffer.from('mock-audio'), contentType: 'audio/mpeg', model: 'mock-tts' };
+    }
     const res = await send('/audio/speech', {
       body: {
         model: config.groq.ttsModel,
@@ -165,6 +183,7 @@ export function createGroqProvider(config) {
   }
 
   async function models() {
+    if (mock) return [config.groq.chatModel, config.groq.fastModel];
     const payload = await send('/models', { method: 'GET', timeoutMs: 15000 });
     return (payload.data || []).map((m) => m.id);
   }

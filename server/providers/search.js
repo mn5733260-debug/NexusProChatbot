@@ -28,7 +28,10 @@ function decodeDdgLink(href) {
 }
 
 export function createSearchProvider(config) {
-  const name = config.search.tavilyKey
+  const mock = Boolean(config.devMock);
+  const name = mock
+    ? 'mock'
+    : config.search.tavilyKey
     ? 'tavily'
     : config.search.braveKey
       ? 'brave'
@@ -170,6 +173,21 @@ export function createSearchProvider(config) {
   async function search(query, { max = 6 } = {}) {
     const q = String(query || '').trim().slice(0, 300);
     if (!q) throw new ProviderError('search', 'A research query is required.', { status: 400, code: 'invalid_query' });
+    if (mock) {
+      return {
+        query: q,
+        provider: 'mock',
+        results: [
+          {
+            title: `Mock source for ${q}`,
+            url: 'https://example.com/mock-source',
+            snippet: 'Deterministic mock search result used by the NexusPro regression test.',
+            source: 'mock',
+          },
+        ],
+        retrievedAt: new Date().toISOString(),
+      };
+    }
     let results = [];
     if (name === 'tavily') results = await viaTavily(q, max);
     else if (name === 'brave') results = await viaBrave(q, max);

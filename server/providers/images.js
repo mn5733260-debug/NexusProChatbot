@@ -19,6 +19,9 @@ export const ASPECT_RATIOS = {
   '9:16': { width: 720, height: 1280 },
 };
 
+const MOCK_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+
 export function createImageProvider(config) {
   const keyed = Boolean(config.images.apiKey);
 
@@ -26,6 +29,15 @@ export function createImageProvider(config) {
     const styleHint = IMAGE_STYLES[style] || '';
     const finalPrompt = styleHint ? `${prompt}. Style: ${styleHint}` : prompt;
     const size = ASPECT_RATIOS[aspect] || ASPECT_RATIOS['1:1'];
+
+    if (config.devMock) {
+      return {
+        dataUrl: `data:image/png;base64,${MOCK_PNG}`,
+        provider: 'mock',
+        model: 'mock-image',
+        aspect,
+      };
+    }
 
     if (keyed) {
       return generateKeyed({ prompt: finalPrompt, size, aspect });
@@ -125,5 +137,9 @@ export function createImageProvider(config) {
     };
   }
 
-  return { generate, keyed, name: keyed ? 'openai-compatible' : 'pollinations' };
+  return {
+    generate,
+    keyed,
+    name: config.devMock ? 'mock' : keyed ? 'openai-compatible' : 'pollinations',
+  };
 }
