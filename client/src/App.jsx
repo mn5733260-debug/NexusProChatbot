@@ -356,7 +356,7 @@ export default function App() {
             </p>
           </div>
           <div className="topbar-actions">
-            {usage && (
+            {usage?.images && usage?.video && (
               <div className="usage-pills">
                 <span className="pill" title="AI images today">
                   <Icon name="image" size={13} /> {usage.images.used}/{usage.images.limit}

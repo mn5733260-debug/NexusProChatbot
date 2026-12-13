@@ -63,7 +63,7 @@ export const api = {
   updateMemory: (id, body) => request(`/memories/${id}`, { method: 'PATCH', body }),
   deleteMemory: (id) => request(`/memories/${id}`, { method: 'DELETE' }),
   clearMemories: () => request('/memories', { method: 'DELETE' }),
-  usage: () => request('/usage'),
+  usage: () => request('/usage').then((data) => data.usage),
 
   complete: (body) => request('/chat/complete', { method: 'POST', body }),
   research: (query) => request('/research', { method: 'POST', body: { query } }),
