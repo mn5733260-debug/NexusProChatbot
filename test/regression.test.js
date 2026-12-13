@@ -35,7 +35,9 @@ async function check(name, fn) {
 }
 
 const { app } = await createApp();
-const server = app.listen(0, '127.0.0.1');
+// Bind like the production server (0.0.0.0) so container/proxy preflight checks
+// see a consistent listener; the ephemeral port keeps the test isolated.
+const server = app.listen(0, '0.0.0.0');
 await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
