@@ -22,6 +22,16 @@ const num = (value, fallback) => {
 const bool = (value) => /^(1|true|yes|on)$/i.test(String(value ?? ''));
 const list = (value) => str(value).split(',').map((s) => s.trim()).filter(Boolean);
 
+// A video provider is chosen from whichever credential is present so that a
+// Replicate token or a fal key both work without extra configuration.
+function videoProvider() {
+  const explicit = str(env.VIDEO_PROVIDER).toLowerCase();
+  if (explicit) return explicit;
+  if (secret(env.VIDEO_PROVIDER_API_KEY) || secret(env.FAL_KEY)) return 'fal';
+  if (secret(env.REPLICATE_API_TOKEN)) return 'replicate';
+  return 'none';
+}
+
 export const config = {
   port: num(env.PORT, 3000),
   nodeEnv: str(env.NODE_ENV, 'development'),
@@ -53,15 +63,21 @@ export const config = {
     ttsVoice: str(env.GROQ_TTS_VOICE, 'Fritz-PlayAI'),
   },
   images: {
-    apiKey: secret(env.IMAGE_PROVIDER_API_KEY),
+    apiKey: secret(env.IMAGE_PROVIDER_API_KEY) || secret(env.OPENAI_API_KEY),
     baseUrl: str(env.IMAGE_BASE_URL, 'https://api.openai.com/v1').replace(/\/+$/, ''),
     model: str(env.IMAGE_MODEL, 'gpt-image-1'),
     pollinationsBase: str(env.POLLINATIONS_BASE_URL, 'https://image.pollinations.ai').replace(/\/+$/, ''),
   },
   video: {
-    apiKey: secret(env.VIDEO_PROVIDER_API_KEY) || secret(env.FAL_KEY),
+    provider: videoProvider(),
+    apiKey:
+      secret(env.VIDEO_PROVIDER_API_KEY) ||
+      secret(env.FAL_KEY) ||
+      secret(env.REPLICATE_API_TOKEN),
     queueBase: str(env.VIDEO_QUEUE_BASE_URL, 'https://queue.fal.run').replace(/\/+$/, ''),
     model: str(env.VIDEO_MODEL, 'fal-ai/ltx-video'),
+    replicateBase: str(env.REPLICATE_BASE_URL, 'https://api.replicate.com/v1').replace(/\/+$/, ''),
+    replicateModel: str(env.REPLICATE_VIDEO_MODEL),
   },
   search: {
     tavilyKey: str(env.TAVILY_API_KEY),
@@ -89,7 +105,7 @@ export function providerStatus() {
     groq: Boolean(config.groq.apiKey),
     database: config.supabase.url && config.supabase.serviceKey ? 'supabase' : 'local',
     image: imageMode,
-    video: Boolean(config.video.apiKey),
+    video: config.video.provider === 'none' ? false : config.video.provider,
     search: config.search.tavilyKey
       ? 'tavily'
       : config.search.braveKey
