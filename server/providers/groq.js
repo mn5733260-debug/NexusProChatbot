@@ -38,6 +38,67 @@ export function createGroqProvider(config) {
   const MOCK_REPLY =
     'This is a deterministic mock answer from the NexusPro test provider. It confirms the chat pipeline, streaming, persistence and memory wiring all work end to end.';
 
+  // Preferred identifiers per task. Groq retires and re-scopes models per account,
+  // so we resolve the configured value against what this key can actually use.
+  const MODEL_PREFS = {
+    chat: [
+      'llama-3.3-70b-versatile',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3-32b',
+      'llama-3.1-8b-instant',
+      'gemma2-9b-it',
+      'mixtral-8x7b-32768',
+    ],
+    vision: [
+      'meta-llama/llama-4-scout-17b-16e-instruct',
+      'meta-llama/llama-4-maverick-17b-128e-instruct',
+      'llama-3.2-11b-vision-preview',
+    ],
+    stt: ['whisper-large-v3-turbo', 'whisper-large-v3'],
+    tts: ['playai-tts', 'playai-tts-arabic'],
+  };
+
+  const MODEL_PATTERNS = {
+    chat: /llama|gpt|qwen|mixtral|gemma|deepseek|kimi/i,
+    vision: /vision|scout|maverick|llama-4/i,
+    stt: /whisper/i,
+    tts: /tts|playai/i,
+  };
+
+  let modelCache = { at: 0, ids: [] };
+
+  async function availableModels({ refresh = false } = {}) {
+    if (mock) return [config.groq.chatModel, config.groq.fastModel];
+    const fresh = Date.now() - modelCache.at < 10 * 60 * 1000;
+    if (!refresh && modelCache.ids.length && fresh) return modelCache.ids;
+    try {
+      const payload = await send('/models', { method: 'GET', timeoutMs: 15000 });
+      modelCache = { at: Date.now(), ids: (payload.data || []).map((m) => m.id).filter(Boolean) };
+    } catch {
+      modelCache = { at: Date.now(), ids: modelCache.ids };
+    }
+    return modelCache.ids;
+  }
+
+  async function resolveModel(preferred, kind = 'chat') {
+    const ids = await availableModels();
+    if (!ids.length) return preferred;
+    const ordered = [preferred, ...(MODEL_PREFS[kind] || [])].filter(Boolean);
+    for (const id of ordered) if (ids.includes(id)) return id;
+    const fallback = ids.find((id) => MODEL_PATTERNS[kind]?.test(id));
+    return fallback || preferred;
+  }
+
+  async function nextModel(kind, tried) {
+    const ids = await availableModels({ refresh: true });
+    for (const id of MODEL_PREFS[kind] || []) {
+      if (!tried.includes(id) && ids.includes(id)) return id;
+    }
+    return ids.find((id) => !tried.includes(id) && MODEL_PATTERNS[kind]?.test(id)) || null;
+  }
+
+
   function ensureReady() {
     if (!ready) {
       throw new ProviderError(
@@ -109,12 +170,33 @@ export function createGroqProvider(config) {
       }
       return;
     }
-    const res = await send('/chat/completions', {
-      body: { model, messages, temperature, max_tokens: maxTokens, stream: true },
-      raw: true,
-      timeoutMs: 120000,
-      signal,
-    });
+    let res = null;
+    let activeModel = await resolveModel(model, 'chat');
+    const tried = [];
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      tried.push(activeModel);
+      try {
+        res = await send('/chat/completions', {
+          body: { model: activeModel, messages, temperature, max_tokens: maxTokens, stream: true },
+          raw: true,
+          timeoutMs: 120000,
+          signal,
+        });
+        break;
+      } catch (error) {
+        if (error?.code !== 'model_unavailable') throw error;
+        const fallback = await nextModel('chat', tried);
+        if (!fallback) throw error;
+        activeModel = fallback;
+      }
+    }
+    if (!res) {
+      throw new ProviderError('groq', 'No available Groq chat model could be used for this account.', {
+        status: 503,
+        code: 'model_unavailable',
+        hint: 'The configured model identifiers are not enabled for this API key. Set GROQ_CHAT_MODEL to a model listed in your Groq console.',
+      });
+    }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -151,17 +233,31 @@ export function createGroqProvider(config) {
     if (mock) {
       return jsonMode ? JSON.stringify({ memories: [] }) : MOCK_REPLY;
     }
-    const payload = await send('/chat/completions', {
-      body: {
-        model,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-      },
-      signal,
-    });
-    return payload.choices?.[0]?.message?.content ?? '';
+    let activeModel = await resolveModel(model, 'chat');
+    const tried = [];
+    let payload = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      tried.push(activeModel);
+      try {
+        payload = await send('/chat/completions', {
+          body: {
+            model: activeModel,
+            messages,
+            temperature,
+            max_tokens: maxTokens,
+            ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          },
+          signal,
+        });
+        break;
+      } catch (error) {
+        if (error?.code !== 'model_unavailable') throw error;
+        const fallback = await nextModel('chat', tried);
+        if (!fallback) throw error;
+        activeModel = fallback;
+      }
+    }
+    return payload?.choices?.[0]?.message?.content ?? '';
   }
 
   async function transcribe({ base64, mime = 'audio/webm', filename = 'speech.webm', language }) {
