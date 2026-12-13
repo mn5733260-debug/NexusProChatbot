@@ -6,6 +6,15 @@ const str = (value, fallback = '') => {
   const v = value === undefined || value === null ? '' : String(value).trim();
   return v === '' ? fallback : v;
 };
+const secret = (value, fallback = '') => {
+  // Dashboard pastes often carry wrapping quotes or a stray "Bearer " prefix,
+  // which providers reject as an invalid key. Strip them before use.
+  let v = str(value, fallback);
+  const quoted = /^(['"`])([\s\S]*)\1$/.exec(v);
+  if (quoted) v = quoted[2].trim();
+  v = v.replace(/^Bearer\s+/i, '').trim();
+  return v;
+};
 const num = (value, fallback) => {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -34,7 +43,7 @@ export const config = {
     historyMessages: 24,
   },
   groq: {
-    apiKey: str(env.GROQ_API_KEY),
+    apiKey: secret(env.GROQ_API_KEY),
     baseUrl: str(env.GROQ_BASE_URL, 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
     chatModel: str(env.GROQ_CHAT_MODEL, 'llama-3.3-70b-versatile'),
     fastModel: str(env.GROQ_FAST_MODEL, 'llama-3.1-8b-instant'),
@@ -44,13 +53,13 @@ export const config = {
     ttsVoice: str(env.GROQ_TTS_VOICE, 'Fritz-PlayAI'),
   },
   images: {
-    apiKey: str(env.IMAGE_PROVIDER_API_KEY),
+    apiKey: secret(env.IMAGE_PROVIDER_API_KEY),
     baseUrl: str(env.IMAGE_BASE_URL, 'https://api.openai.com/v1').replace(/\/+$/, ''),
     model: str(env.IMAGE_MODEL, 'gpt-image-1'),
     pollinationsBase: str(env.POLLINATIONS_BASE_URL, 'https://image.pollinations.ai').replace(/\/+$/, ''),
   },
   video: {
-    apiKey: str(env.VIDEO_PROVIDER_API_KEY) || str(env.FAL_KEY),
+    apiKey: secret(env.VIDEO_PROVIDER_API_KEY) || secret(env.FAL_KEY),
     queueBase: str(env.VIDEO_QUEUE_BASE_URL, 'https://queue.fal.run').replace(/\/+$/, ''),
     model: str(env.VIDEO_MODEL, 'fal-ai/ltx-video'),
   },
@@ -63,8 +72,8 @@ export const config = {
   },
   supabase: {
     url: str(env.SUPABASE_URL).replace(/\/+$/, ''),
-    anonKey: str(env.SUPABASE_ANON_KEY),
-    serviceKey: str(env.SUPABASE_SERVICE_ROLE_KEY),
+    anonKey: secret(env.SUPABASE_ANON_KEY),
+    serviceKey: secret(env.SUPABASE_SERVICE_ROLE_KEY),
   },
   email: {
     resendKey: str(env.RESEND_API_KEY),
