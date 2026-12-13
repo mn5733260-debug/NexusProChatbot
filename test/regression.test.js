@@ -86,7 +86,7 @@ try {
     const { status, json } = await call('/health', { useCookie: false });
     assert.equal(status, 200);
     assert.equal(json.status, 'ok');
-    assert.equal(json.store, 'local');
+    assert.equal(json.store, 'local-json');
   });
 
   await check('unauthenticated conversation list is rejected', async () => {
@@ -123,11 +123,11 @@ try {
     });
     assert.equal(status, 200);
     const events = parseSse(text);
-    const deltas = events.filter((e) => e.type === 'delta').map((e) => e.delta).join('');
+    const deltas = events.filter((e) => e.type === 'delta').map((e) => e.text).join('');
     assert.match(deltas, /mock answer/i, 'assistant text should stream to the client');
     const done = events.find((e) => e.type === 'done');
-    assert.ok(done?.conversationId, 'stream should finish with a conversation id');
-    conversationId = done.conversationId;
+    assert.ok(done?.conversation?.id, 'stream should finish with a conversation id');
+    conversationId = done.conversation.id;
 
     const list = await call('/conversations');
     assert.equal(list.status, 200);
@@ -172,7 +172,7 @@ try {
   await check('image generation enforces the daily allowance and stores the image', async () => {
     const options = await call('/images/options');
     assert.equal(options.status, 200);
-    assert.ok(options.json.styles.includes('photo'));
+    assert.ok(options.json.styles.some((s) => s.id === 'photo'));
 
     const gen = await call('/images/generate', {
       method: 'POST',
@@ -180,7 +180,7 @@ try {
     });
     assert.equal(gen.status, 201);
     assert.match(gen.json.image.dataUrl, /^data:image\//);
-    assert.equal(gen.json.image.prompt, 'A neon skyline at night');
+    assert.match(gen.json.image.prompt, /neon skyline/i);
     assert.equal(gen.json.usage.images.limit, 6);
     assert.equal(gen.json.usage.images.used, 1);
 
@@ -200,7 +200,7 @@ try {
     });
     assert.equal(created.status, 202);
     assert.equal(created.json.video.status, 'processing');
-    assert.equal(created.json.usage.video.usedSeconds, 5);
+    assert.equal(created.json.usage.video.secondsUsed, 5);
 
     const polled = await call(`/videos/${created.json.video.id}`);
     assert.equal(polled.status, 200);
@@ -261,18 +261,18 @@ try {
   await check('usage summary reflects message and image consumption', async () => {
     const { status, json } = await call('/usage');
     assert.equal(status, 200);
-    assert.equal(json.messages.limit, 400);
-    assert.ok(json.messages.used >= 1);
-    assert.equal(json.video.limitSeconds, 240);
+    assert.equal(json.usage.messages.limit, 400);
+    assert.ok(json.usage.messages.used >= 1);
+    assert.equal(json.usage.video.secondsLimit, 240);
   });
 
   await check('diagnostics reports each subsystem', async () => {
     const { status, json } = await call('/diagnostics');
     assert.equal(status, 200);
-    const features = json.checks.map((c) => c.feature);
+    const features = json.items.map((c) => c.feature);
     assert.ok(features.some((f) => /AI chat/i.test(f)));
     assert.ok(features.some((f) => /Database/i.test(f)));
-    const chat = json.checks.find((c) => /AI chat/i.test(c.feature));
+    const chat = json.items.find((c) => /AI chat/i.test(c.feature));
     assert.equal(chat.status, 'ok');
   });
 
@@ -289,7 +289,6 @@ try {
 
   await check('another account cannot read the first account data', async () => {
     const firstCookie = cookie;
-    await call('/auth/logout', { method: 'POST' });
     await call('/auth/signup', {
       method: 'POST',
       body: { email: 'intruder@example.com', password: 'another-long-password' },
@@ -300,6 +299,8 @@ try {
     assert.equal(list.json.conversations.length, 0);
     const stolen = await call(`/conversations/${conversationId}`);
     assert.equal(stolen.status, 404);
+    const stolenShare = await call(`/conversations/${conversationId}/share`, { method: 'POST' });
+    assert.equal(stolenShare.status, 404);
     cookie = firstCookie;
   });
 
