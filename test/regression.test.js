@@ -244,7 +244,7 @@ try {
 
   await check('sharing exposes a read-only public conversation', async () => {
     const shared = await call(`/conversations/${conversationId}/share`, { method: 'POST' });
-    assert.equal(shared.status, 200);
+    assert.equal(shared.status, 201);
     shareId = shared.json.shareId;
     assert.ok(shareId);
 
