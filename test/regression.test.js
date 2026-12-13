@@ -250,7 +250,8 @@ try {
 
     const pub = await call(`/share/${shareId}`, { useCookie: false });
     assert.equal(pub.status, 200);
-    assert.equal(pub.json.conversation.messages.length, 2);
+    assert.equal(pub.json.messages.length, 2);
+    assert.ok(pub.json.conversation.title);
 
     const revoked = await call(`/conversations/${conversationId}/share`, { method: 'DELETE' });
     assert.equal(revoked.status, 200);
