@@ -1,0 +1,25 @@
+{
+  "name": "nexuspro-chatbot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NexusPro Chatbot — full-stack AI assistant platform (chat, voice, images, video, research, app builder)",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "vite build --config client/vite.config.js",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node test/regression.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.0.0"
+  }
+}
