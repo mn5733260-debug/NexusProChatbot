@@ -90,6 +90,10 @@ export function createGroqProvider(config) {
     return fallback || preferred;
   }
 
+  async function resolveChat(preferred) {
+    return resolveModel(preferred || config.groq.chatModel, 'chat');
+  }
+
   async function nextModel(kind, tried) {
     const ids = await availableModels({ refresh: true });
     for (const id of MODEL_PREFS[kind] || []) {
@@ -262,22 +266,24 @@ export function createGroqProvider(config) {
 
   async function transcribe({ base64, mime = 'audio/webm', filename = 'speech.webm', language }) {
     if (mock) return { text: 'What is the latest development in AI today?', model: 'mock-whisper' };
+    const model = await resolveModel(config.groq.sttModel, 'stt');
     const form = new FormData();
-    form.append('model', config.groq.sttModel);
+    form.append('model', model);
     form.append('response_format', 'json');
     if (language) form.append('language', language);
     form.append('file', new Blob([Buffer.from(base64, 'base64')], { type: mime }), filename);
     const payload = await send('/audio/transcriptions', { body: form, timeoutMs: 60000, headers: {} });
-    return { text: payload.text || '', model: config.groq.sttModel };
+    return { text: payload.text || '', model };
   }
 
   async function speak({ text, voice, format = 'mp3' }) {
     if (mock) {
       return { buffer: Buffer.from('mock-audio'), contentType: 'audio/mpeg', model: 'mock-tts' };
     }
+    const model = await resolveModel(config.groq.ttsModel, 'tts');
     const res = await send('/audio/speech', {
       body: {
-        model: config.groq.ttsModel,
+        model,
         input: text.slice(0, 4000),
         voice: voice || config.groq.ttsVoice,
         response_format: format,
@@ -286,7 +292,7 @@ export function createGroqProvider(config) {
       timeoutMs: 60000,
     });
     const buffer = Buffer.from(await res.arrayBuffer());
-    return { buffer, contentType: format === 'wav' ? 'audio/wav' : 'audio/mpeg', model: config.groq.ttsModel };
+    return { buffer, contentType: format === 'wav' ? 'audio/wav' : 'audio/mpeg', model };
   }
 
   async function models() {
@@ -295,7 +301,7 @@ export function createGroqProvider(config) {
     return (payload.data || []).map((m) => m.id);
   }
 
-  return { ready, streamChat, chat, transcribe, speak, models, name: 'groq' };
+  return { ready, streamChat, chat, transcribe, speak, models, resolveChat, name: 'groq' };
 }
 
 /** Try the requested model, then the configured fast model if the identifier is unavailable. */
