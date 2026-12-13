@@ -11,6 +11,7 @@ export const TABLES = [
   'images',
   'videos',
   'shares',
+  'tokens',
   'errors',
 ];
 
