@@ -137,8 +137,63 @@ export function createImageProvider(config) {
     };
   }
 
+  async function verify() {
+    if (config.devMock) {
+      return { status: 'ok', detail: 'Deterministic mock image provider (DEV_MOCK_PROVIDERS).', cause: '', action: '' };
+    }
+    if (!keyed) {
+      return {
+        status: 'ok',
+        detail: 'Using the keyless Pollinations (Flux) image service; no image key configured.',
+        cause: '',
+        action: 'Optional: add OPENAI_API_KEY or IMAGE_PROVIDER_API_KEY for a dedicated image provider.',
+      };
+    }
+    try {
+      const res = await fetch(`${config.images.baseUrl}/models`, {
+        headers: { Authorization: `Bearer ${config.images.apiKey}` },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (res.status === 401 || res.status === 403) {
+        return {
+          status: 'error',
+          detail: `Image provider rejected the key (${res.status}).`,
+          cause: 'The image API key is not valid for this endpoint.',
+          action: 'Check OPENAI_API_KEY / IMAGE_PROVIDER_API_KEY.',
+        };
+      }
+      if (!res.ok) {
+        return {
+          status: 'error',
+          detail: `Image provider model list failed (${res.status}).`,
+          cause: 'The provider could not be reached.',
+          action: 'Retry the check.',
+        };
+      }
+      const payload = await res.json().catch(() => ({}));
+      const ids = Array.isArray(payload.data) ? payload.data.map((m) => m.id) : [];
+      const listed = ids.includes(config.images.model);
+      return {
+        status: listed ? 'ok' : 'degraded',
+        detail: listed
+          ? `Key verified; ${config.images.model} is available (${ids.length} models on this key).`
+          : `Key verified, but ${config.images.model} is not listed on it.`,
+        cause: listed ? '' : 'The configured image model is not enabled for this key.',
+        action: listed ? '' : `Set IMAGE_MODEL to one of: ${ids.slice(0, 5).join(', ') || 'n/a'}.`,
+      };
+    } catch (error) {
+      return {
+        status: 'error',
+        detail: `Image provider unreachable: ${error.message}`,
+        cause: 'Outbound network access failed.',
+        action: 'Retry the check.',
+      };
+    }
+  }
+
   return {
     generate,
+    verify,
     keyed,
     name: config.devMock ? 'mock' : keyed ? 'openai-compatible' : 'pollinations',
   };
