@@ -21,7 +21,7 @@ const REPLICATE_MODEL_CANDIDATES = [
 export function createVideoProvider(config) {
   const mock = Boolean(config.devMock);
   const provider = mock ? 'mock' : config.video.provider || 'none';
-  const ready = provider === 'fal' || provider === 'replicate';
+  const ready = mock || provider === 'fal' || provider === 'replicate';
   let resolvedModel = '';
 
   function ensureReady() {
