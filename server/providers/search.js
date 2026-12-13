@@ -211,5 +211,59 @@ export function createSearchProvider(config) {
     return { query: q, provider: name, results, retrievedAt: new Date().toISOString() };
   }
 
-  return { search, name };
+  async function verify() {
+    if (mock) {
+      return { status: 'ok', detail: 'Deterministic mock search provider (DEV_MOCK_PROVIDERS).', cause: '', action: '' };
+    }
+    if (name === 'duckduckgo') {
+      return {
+        status: 'ok',
+        detail: 'Keyless DuckDuckGo + Wikipedia search; no search key configured.',
+        cause: '',
+        action: 'Optional: add TAVILY_API_KEY for higher-volume live search.',
+      };
+    }
+    if (name === 'serpapi') {
+      return { status: 'ok', detail: 'SerpAPI key configured (no free probe endpoint).', cause: '', action: '' };
+    }
+    try {
+      const res =
+        name === 'tavily'
+          ? await fetch('https://api.tavily.com/search', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                api_key: config.search.tavilyKey,
+                query: 'NexusPro connectivity check',
+                max_results: 1,
+                search_depth: 'basic',
+                include_answer: false,
+              }),
+              signal: AbortSignal.timeout(15000),
+            })
+          : await fetch('https://api.search.brave.com/res/v1/web/search?q=connectivity&count=1', {
+              headers: { 'X-Subscription-Token': config.search.braveKey, Accept: 'application/json' },
+              signal: AbortSignal.timeout(15000),
+            });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        return {
+          status: 'error',
+          detail: `${name} rejected the search key (${res.status}): ${text.slice(0, 120)}`,
+          cause: 'The search key is invalid or its quota is exhausted.',
+          action: 'Check TAVILY_API_KEY / BRAVE_SEARCH_API_KEY.',
+        };
+      }
+      return { status: 'ok', detail: `${name} search key verified with a live query.`, cause: '', action: '' };
+    } catch (error) {
+      return {
+        status: 'error',
+        detail: `${name} unreachable: ${error.message}`,
+        cause: 'Outbound network access failed.',
+        action: 'Retry the check.',
+      };
+    }
+  }
+
+  return { search, verify, name };
 }
