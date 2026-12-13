@@ -50,6 +50,17 @@ export function createGroqProvider(config) {
         },
       );
     }
+    if (!mock && !/^gsk_[A-Za-z0-9_-]{10,}$/.test(apiKey)) {
+      throw new ProviderError(
+        'groq',
+        'The saved GROQ_API_KEY is not in Groq key format (it should start with gsk_).',
+        {
+          status: 503,
+          code: 'invalid_api_key_format',
+          hint: 'Re-copy the key from console.groq.com/keys without quotes, spaces or line breaks, then save it in Settings → Environment variables.',
+        },
+      );
+    }
   }
 
   async function send(pathname, { body, method = 'POST', timeoutMs = 90000, signal, raw = false, headers = {} } = {}) {
